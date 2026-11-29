@@ -25,7 +25,7 @@ import { promisify } from "node:util";
 
 import { IX_BIN } from "../lib/config.js";
 import { stripHeader } from "../lib/cli.js";
-import { childEnv, ixLaunch } from "../lib/launch.js";
+import { childEnv, gitLaunch, ixLaunch } from "../lib/launch.js";
 import { ensureStateDir, rootKey } from "./state-dir.js";
 
 const execFileAsync = promisify(execFile);
@@ -59,8 +59,12 @@ async function canonical(path: string): Promise<string> {
 /** `git -C <dir> rev-parse --show-toplevel`, canonicalised; null when not a repo. */
 export async function gitRoot(dir: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync("git", ["-C", dir, "rev-parse", "--show-toplevel"], {
+    const launch = await gitLaunch(["-C", dir, "rev-parse", "--show-toplevel"]);
+    const env = childEnv(launch);
+    const { stdout } = await execFileAsync(launch.file, launch.args, {
+      ...(env ? { env } : {}),
       timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
     });
     const top = stdout.trim();
     return top ? await canonical(top) : null;
