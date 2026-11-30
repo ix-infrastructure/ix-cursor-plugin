@@ -18,6 +18,10 @@
 //     other bare name) in the batch file is looked up on PATH only, never in
 //     the working directory, which is the user's workspace (childEnv).
 //
+// When `ix` is not found, nothing is started: a bare name handed to spawn would
+// be looked up in the working directory before PATH. `git` is started by the
+// absolute path of its .exe for the same reason (gitLaunch).
+//
 // Arguments include search patterns and paths from the agent's tool calls,
 // so none is ever pasted into a command line raw.
 import { constants } from "node:fs";
@@ -129,7 +133,7 @@ function scriptFromLine(line, cliDir) {
     const node = (m[1] ?? m[2]);
     let script = m[3];
     if (/^%~dp0/i.test(script))
-        script = join(cliDir, script.slice(5));
+        script = join(cliDir, ...script.slice(5).split(/[\\/]/));
     // Anything else cmd would expand is not a plain path; do not guess.
     if (script.includes("%") || node.includes("%"))
         return null;
@@ -159,16 +163,12 @@ export async function installerLaunch(resolved, opts = {}) {
     catch {
         return null;
     }
-    let found = text
+    // Only the path written in the launcher is used; none is guessed.
+    const found = text
         .split(/\r?\n/)
         .map((l) => scriptFromLine(l, cliDir))
-        .find((x) => x !== null) ?? null;
-    if (!found || !(await isFile(found.script))) {
-        // The path the Ix release puts the CLI entry at.
-        const known = join(cliDir, "dist", "cli", "main.js");
-        found = (await isFile(known)) ? { node: found?.node ?? "node", script: known } : null;
-    }
-    if (!found)
+        .find((x) => x !== null);
+    if (!found || !(await isFile(found.script)))
         return null;
     const node = await resolveNode(found.node, opts);
     return node ? { node, script: found.script } : null;
@@ -249,15 +249,41 @@ export function childEnv(launch, base) {
 }
 // The installer layout found per launcher (and PATH, which picks node), per process.
 const installerCache = new Map();
+function notFound(bin) {
+    return Object.assign(new Error(`${bin} not found on PATH`), { code: "ENOENT" });
+}
 /**
- * How to start `bin args...` on this platform. Throws only when the cmd.exe
- * route is needed and an argument (a line break) cannot be carried through it.
+ * How to start `git args...`. POSIX: the bare name, as before. Windows: the
+ * absolute path of git.exe on PATH, or a throw when there is none. A git.cmd
+ * or git.bat does not count, as cmd.exe could interpret the arguments.
+ */
+export async function gitLaunch(args, opts = {}) {
+    const win = (opts.platform ?? process.platform) === "win32";
+    if (!win)
+        return { file: "git", args, windowsVerbatimArguments: false };
+    const file = await findExecutable("git.exe", opts);
+    if (!file || !/\.exe$/i.test(file))
+        throw notFound("git.exe");
+    return {
+        file,
+        args,
+        windowsVerbatimArguments: false,
+        // Nor should a bare name git starts in turn come from the working directory.
+        extraEnv: { NoDefaultCurrentDirectoryInExePath: "1" },
+    };
+}
+/**
+ * How to start `bin args...` on this platform. On Windows, throws when `bin`
+ * is not found, and when the cmd.exe route is needed and an argument (a line
+ * break) cannot be carried through it.
  */
 export async function ixLaunch(bin, args, opts = {}) {
     const win = (opts.platform ?? process.platform) === "win32";
     if (!win)
         return { file: bin, args, windowsVerbatimArguments: false };
-    const resolved = (await findExecutable(bin, opts)) ?? bin;
+    const resolved = await findExecutable(bin, opts);
+    if (!resolved)
+        throw notFound(bin);
     if (!/\.(cmd|bat)$/i.test(resolved)) {
         return { file: resolved, args, windowsVerbatimArguments: false };
     }
