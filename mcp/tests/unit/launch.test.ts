@@ -16,7 +16,7 @@ import { delimiter, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 
-import { batchLaunch, childEnv, findExecutable, installerLaunch, ixLaunch, quoteCmdArg } from "../../lib/launch.js";
+import { batchLaunch, childEnv, findExecutable, gitLaunch, installerLaunch, ixLaunch, quoteCmdArg } from "../../lib/launch.js";
 
 const WIN = process.platform === "win32";
 
@@ -92,7 +92,7 @@ process.env["IX_FAKE_LOG"] = LOG;
 await mkdir(join(ROOT, "home"));
 
 const { checkHealth, runIx } = await import("../../lib/cli.js");
-const { isMapped, requestAutoMap } = await import("../../shared/auto-map.js");
+const { gitRoot, isMapped, requestAutoMap } = await import("../../shared/auto-map.js");
 
 test.after(async () => {
   process.env["PATH"] = ORIGINAL_PATH;
@@ -253,19 +253,46 @@ test("a % in the launcher path is written so the /c line does not expand it", ()
   assert.throws(() => batchLaunch('C:\\a"b\\ix.cmd', [], { platform: "win32", env: {} }), /launcher path/);
 });
 
-/** A fake installer home: bin\ix.cmd -> cli\ix.cmd -> node "<script>" %*. */
-async function fakeInstall(name: string, innerLine: string | null, opts: { knownMain?: boolean } = {}) {
+// `%IX_HOME%\bin\ix.cmd` exactly as the Ix installer (scripts/install/install.ps1)
+// writes it.
+const OUTER = [
+  "@echo off",
+  'if not exist "%~dp0..\\cli\\ix.cmd" goto :ix_missing',
+  '"%~dp0..\\cli\\ix.cmd" %*',
+  "exit /b %errorlevel%",
+  "",
+  ":ix_missing",
+  "echo(",
+  'echo   The Ix CLI is not at "%~dp0..\\cli\\ix.cmd".',
+  "echo(",
+  "echo   An 'ix upgrade' from a version before 0.9.0 moved the CLI and left",
+  "echo   this launcher pointing at the old path. Reinstalling repairs it:",
+  "echo(",
+  "echo     irm https://ix-infra.com/install.ps1 ^| iex",
+  "echo(",
+  "exit /b 1",
+  "",
+].join("\r\n");
+
+// `%IX_HOME%\cli\ix.cmd` exactly as the Ix release workflow writes it; the
+// script it names is therefore `%IX_HOME%\cli\cli\dist\cli\main.js`.
+const INNER = '@echo off\nnode "%~dp0cli\\dist\\cli\\main.js" %*\n';
+
+/**
+ * A fake installer home: bin\ix.cmd -> cli\ix.cmd -> node "<script>" %*, with
+ * the installer's own launcher text. `inner` replaces cli\ix.cmd's text
+ * (`<main>` is the script's absolute path); null leaves the file out.
+ */
+async function fakeInstall(name: string, inner: string | null = INNER) {
   const home = join(ROOT, name);
+  const scriptDir = join(home, "cli", "cli", "dist", "cli");
   await mkdir(join(home, "bin"), { recursive: true });
-  await mkdir(join(home, "cli", "dist", "cli"), { recursive: true });
-  const script = join(home, "cli", "main.js");
+  await mkdir(scriptDir, { recursive: true });
+  const script = join(scriptDir, "main.js");
   await writeFile(script, INSTALL_MAIN);
-  if (opts.knownMain) await writeFile(join(home, "cli", "dist", "cli", "main.js"), INSTALL_MAIN);
-  await writeFile(join(home, "bin", "ix.cmd"), '@"%~dp0..\\cli\\ix.cmd" %*\r\n');
-  if (innerLine !== null) {
-    await writeFile(join(home, "cli", "ix.cmd"), `@echo off\r\n${innerLine.replace("<main>", script)}\r\n`);
-  }
-  return { home, launcher: join(home, "bin", "ix.cmd"), script, argvFile: join(home, "cli", "argv.json") };
+  await writeFile(join(home, "bin", "ix.cmd"), OUTER);
+  if (inner !== null) await writeFile(join(home, "cli", "ix.cmd"), inner.replace("<main>", () => script));
+  return { home, launcher: join(home, "bin", "ix.cmd"), script, argvFile: join(scriptDir, "argv.json") };
 }
 
 // The fake CLI entry: records its argv next to itself and answers like `ix`.
@@ -286,7 +313,7 @@ await symlink(process.execPath, join(NODE_DIR, "node.exe"))
 
 test("win32 starts the installer layout as node + script with no shell (simulated)", async () => {
   const env = { PATH: NODE_DIR, PATHEXT: ".EXE;.CMD" };
-  const plain = await fakeInstall("install-plain", '@node "<main>" %*');
+  const plain = await fakeInstall("install-plain");
   assert.deepEqual(await installerLaunch(plain.launcher, { platform: "win32", env }), {
     node: join(NODE_DIR, "node.exe"),
     script: plain.script,
@@ -299,36 +326,34 @@ test("win32 starts the installer layout as node + script with no shell (simulate
   const nl = await ixLaunch(plain.launcher, ["a\r\nb"], { platform: "win32", env });
   assert.deepEqual(nl.args, [plain.script, "a\r\nb"]);
 
-  // %~dp0-relative script, quoted node.
-  const rel = await fakeInstall("install-dp0", '"node.exe" "%~dp0main.js" %*');
+  // An absolute script path, quoted node.
+  const rel = await fakeInstall("install-abs", '@"node.exe" "<main>" %*\r\n');
   assert.deepEqual(await installerLaunch(rel.launcher, { platform: "win32", env }), {
     node: join(NODE_DIR, "node.exe"),
     script: rel.script,
   });
 
   // No node on PATH: the Node running this plugin.
-  const noNode = await fakeInstall("install-nonode", '@node "<main>" %*');
+  const noNode = await fakeInstall("install-nonode");
   assert.deepEqual(await installerLaunch(noNode.launcher, { platform: "win32", env: { PATH: EMPTY_DIR } }), {
     node: process.execPath,
     script: noNode.script,
   });
 });
 
-test("win32 falls back to the known CLI path, then to cmd.exe, when the layout is not recognised", async () => {
+test("win32 guesses no script path: an unrecognised layout goes through cmd.exe", async () => {
   const env = { PATH: NODE_DIR, PATHEXT: ".EXE;.CMD" };
-  const known = await fakeInstall("install-known", "@call something-else %*", { knownMain: true });
-  assert.deepEqual(await installerLaunch(known.launcher, { platform: "win32", env }), {
-    node: join(NODE_DIR, "node.exe"),
-    script: join(known.home, "cli", "dist", "cli", "main.js"),
-  });
-
   for (const [name, line] of [
     ["install-other", "@call something-else %*"],
     ["install-var", '@node "%IX_HOME%\\main.js" %*'],
     ["install-nonnode", '@python "<main>" %*'],
+    ["install-gone", '@node "%~dp0gone\\main.js" %*'],
     ["install-missing", null],
   ] as const) {
     const fake = await fakeInstall(name, line);
+    // A script where earlier versions guessed one is not used either.
+    await mkdir(join(fake.home, "cli", "dist", "cli"), { recursive: true });
+    await writeFile(join(fake.home, "cli", "dist", "cli", "main.js"), INSTALL_MAIN);
     assert.equal(await installerLaunch(fake.launcher, { platform: "win32", env }), null, name);
     const launch = await ixLaunch(fake.launcher, ["x"], { platform: "win32", env });
     assert.equal(launch.windowsVerbatimArguments, true, name);
@@ -337,7 +362,7 @@ test("win32 falls back to the known CLI path, then to cmd.exe, when the layout i
 });
 
 test("the installer layout, started as ixLaunch says, receives every argument exactly", async () => {
-  const fake = await fakeInstall("install-run", '@node "<main>" %*');
+  const fake = await fakeInstall("install-run");
   const env = { PATH: NODE_DIR, PATHEXT: ".EXE;.CMD" };
   const launch = await ixLaunch(fake.launcher, DEEP, { platform: "win32", env });
   execFileSync(launch.file, launch.args, { windowsHide: true });
@@ -345,14 +370,41 @@ test("the installer layout, started as ixLaunch says, receives every argument ex
   assert.equal(existsSync(MARKER), false);
 });
 
-test("win32 starts an .exe directly, and falls back to the bare name when nothing is found", async () => {
+test("win32 starts an .exe directly, and starts nothing when ix is not found", async () => {
   const dir = join(ROOT, "exe");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "ix.exe"), "");
   const found = await ixLaunch("ix", ["status"], { platform: "win32", env: { PATH: dir } });
   assert.deepEqual(found, { file: join(dir, "ix.exe"), args: ["status"], windowsVerbatimArguments: false });
-  const missing = await ixLaunch("ix", ["status"], { platform: "win32", env: { PATH: EMPTY_DIR } });
-  assert.deepEqual(missing, { file: "ix", args: ["status"], windowsVerbatimArguments: false });
+  for (const bin of ["ix", join(ROOT, "missing", "ix")]) {
+    await assert.rejects(ixLaunch(bin, ["status"], { platform: "win32", env: { PATH: EMPTY_DIR } }), { code: "ENOENT" });
+  }
+});
+
+test("git: the bare name on POSIX, the absolute git.exe on PATH on win32, never a git.cmd", async () => {
+  const args = ["-C", "a & b", "rev-parse"];
+  assert.deepEqual(await gitLaunch(args, { platform: "linux", env: {} }), {
+    file: "git",
+    args,
+    windowsVerbatimArguments: false,
+  });
+
+  const shims = join(ROOT, "git shims");
+  const real = join(ROOT, "git real");
+  await mkdir(shims);
+  await mkdir(real);
+  for (const name of ["git.cmd", "git.exe.cmd"]) await writeFile(join(shims, name), "");
+  await writeFile(join(real, "git.exe"), "");
+  for (const PATHEXT of [".COM;.EXE;.BAT;.CMD", ".CMD"]) {
+    await assert.rejects(gitLaunch(args, { platform: "win32", env: { PATH: shims, PATHEXT } }), { code: "ENOENT" });
+  }
+  const env = { PATH: `.;${shims};${real}`, PATHEXT: ".COM;.EXE;.BAT;.CMD" };
+  assert.deepEqual(await gitLaunch(args, { platform: "win32", env }), {
+    file: join(real, "git.exe"),
+    args,
+    windowsVerbatimArguments: false,
+    extraEnv: { NoDefaultCurrentDirectoryInExePath: "1" },
+  });
 });
 
 test("quoteCmdArg: always quoted, \"\" for a quote, %%cd:~,% for %, no carets", () => {
@@ -424,7 +476,7 @@ test("auto-map: ix status and the detached ix map both start through the launche
 // ── Host, Windows only: through the installer's two-level launcher ───────────
 
 test("windows: arguments reach node unchanged through cmd.exe and both launcher levels", { skip: !WIN }, async () => {
-  const fake = await fakeInstall("two-level", '@node "<main>" %*');
+  const fake = await fakeInstall("two-level");
   const launch = batchLaunch(fake.launcher, DEEP);
   const run = spawnSync(launch.file, launch.args, {
     cwd: CANARY_DIR,
@@ -438,7 +490,7 @@ test("windows: arguments reach node unchanged through cmd.exe and both launcher 
 });
 
 test("windows: runIx starts the installer layout with node directly", { skip: !WIN }, async () => {
-  const fake = await fakeInstall("two-level-path", '@node "<main>" %*');
+  const fake = await fakeInstall("two-level-path");
   process.env["PATH"] = `${join(fake.home, "bin")}${delimiter}${ORIGINAL_PATH}`;
   const launch = await ixLaunch("ix", ["x"]);
   assert.match(launch.file, /node\.exe$/i);
@@ -471,4 +523,26 @@ test("windows: a batch launcher's bare `node` is never taken from the workspace"
   assert.deepEqual((JSON.parse(result.stdout) as { argv: string[] }).argv, ["text", "a&b", "--format", "json"]);
   assert.equal(await isMapped(workspace, "ix"), true);
   assert.equal(existsSync(planted), false);
+});
+
+test("windows: git comes from PATH, not from the working directory", { skip: !WIN }, async () => {
+  process.env["PATH"] = ORIGINAL_PATH;
+  const repo = join(ROOT, "git repo");
+  const work = join(ROOT, "git work");
+  await mkdir(repo);
+  await mkdir(work);
+  const git = await gitLaunch(["init", "-q", repo]);
+  execFileSync(git.file, git.args, { windowsHide: true });
+  // Any other program will do: it cannot print the repository root.
+  await copyFile(join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "whoami.exe"), join(work, "git.exe"));
+  const cwd = process.cwd();
+  process.chdir(work);
+  try {
+    assert.equal(await gitRoot(repo), await realpath(repo));
+    process.env["PATH"] = EMPTY_DIR;
+    assert.equal(await gitRoot(repo), null);
+  } finally {
+    process.chdir(cwd);
+    process.env["PATH"] = ORIGINAL_PATH;
+  }
 });
