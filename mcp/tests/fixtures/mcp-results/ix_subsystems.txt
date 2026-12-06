@@ -1,0 +1,3 @@
+map files=4 regions=2 levels=1 rev=1 outcome=full_local_completed
+region id=9729ac23 kind=system label=Checkout level=1 files=3 cohesion=1.65 coupling=0 confidence=0.81 signals=calls,imports,path
+region id=a88992ea kind=module label=Package level=1 files=1 cohesion=0 coupling=0 confidence=0.04 signals=path

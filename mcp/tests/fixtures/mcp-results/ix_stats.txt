@@ -1,0 +1,2 @@
+nodes total=20 function=5 file=4 module=3 config_entry=2 method=2 region=2 class=1 interface=1
+edges total=32 CONTAINS=11 CALLS=9 REFERENCES=5 IN_REGION=4 IMPORTS=3

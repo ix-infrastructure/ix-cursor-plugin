@@ -1,0 +1,1 @@
+locate target=Store kind=class id=49751f35 path=src/store.ts line_start=6 line_end=16 system_path=Checkout,Store

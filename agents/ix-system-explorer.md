@@ -60,7 +60,7 @@ For the top 3–10 most important components in scope (use orient data or Step 2
 
 For each, extract:
 - Role, importance level, category (from `role` and `importance` fields)
-- Caller/callee counts and key relationships (from `facts`)
+- Caller/callee counts and key relationships (from the `edges` record: `callers=`, `callees=`, and the `uses` records with `rel=caller`)
 - Why it matters architecturally
 
 Stop condition: If you can describe the purpose and structural importance of each key component → proceed to Output.

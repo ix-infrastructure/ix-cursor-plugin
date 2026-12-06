@@ -1,0 +1,3 @@
+imported-by target=store.ts shown=2 total=2 resolved=2
+ref name=main.ts kind=file path=src/main.ts site=src/main.ts:1 snippet="import { Store } from \"./store\";"
+ref name=checkout.ts kind=file path=src/checkout.ts site=src/checkout.ts:1 snippet="import { Store, sumPrices, Item } from \"./store\";"

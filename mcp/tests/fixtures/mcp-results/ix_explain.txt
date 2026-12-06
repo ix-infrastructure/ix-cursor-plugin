@@ -1,0 +1,7 @@
+entity id=092a0d95 name=sumPrices kind=function path=src/store.ts rev=1
+role role=localized-helper confidence=low
+importance level=medium category=normal
+edges callers=2 callees=0 dependents=2 importers=0 members=0 downstream=5 depth=3 history=1
+container kind=file name=store.ts
+uses name=quote rel=caller,dependent path=src/checkout.ts lines=11-13
+uses name=total rel=caller,dependent path=src/store.ts lines=13-15

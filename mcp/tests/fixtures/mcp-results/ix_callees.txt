@@ -1,0 +1,4 @@
+callees target=checkout shown=3 total=3 resolved=3
+ref name=applyTax kind=function path=src/checkout.ts lines=7-9 site=src/checkout.ts:4 snippet="return applyTax(store.total());"
+ref name=Store kind=class path=src/store.ts lines=6-16 site=src/checkout.ts:3 snippet="export function checkout(store: Store): number {"
+ref name=total kind=method path=src/store.ts lines=13-15 site=src/checkout.ts:4 snippet="return applyTax(store.total());"

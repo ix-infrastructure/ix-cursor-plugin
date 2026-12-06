@@ -1,0 +1,5 @@
+impact target=Store kind=class risk=low category=localized summary="Low risk — localized impact with limited propagation."
+behavior text="Limited to immediate callers"
+counts members=2 importers=0 dependents=2 member_callers=2
+member name=add kind=method callers=1 path=src/store.ts lines=9-11
+member name=total kind=method callers=1 path=src/store.ts lines=13-15

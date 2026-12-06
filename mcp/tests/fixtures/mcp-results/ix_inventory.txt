@@ -1,0 +1,4 @@
+inventory kind=function shown=5
+file path=src/store.ts items=sumPrices
+file path=src/main.ts items=main
+file path=src/checkout.ts items=applyTax,quote,checkout

@@ -1,0 +1,1 @@
+status backend=ok endpoint=http://127.0.0.1:8109 graph_health=ok graph_complete=true map_complete=true rev=1 last_ingest_at=2026-12-06T01:21:01.439Z stale_files=0 not_applied=0 parse_timeouts=0 stale=false

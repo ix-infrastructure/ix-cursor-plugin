@@ -1,0 +1,2 @@
+imports target=checkout.ts shown=1 total=1 resolved=1
+ref name=store.ts kind=file path=src/store.ts site=src/checkout.ts:1 snippet="import { Store, sumPrices, Item } from \"./store\";"

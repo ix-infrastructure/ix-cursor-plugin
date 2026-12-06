@@ -1,0 +1,4 @@
+trace mode=path from=main to=sumPrices kind=mixed length=3
+step name=main kind=function
+step name=quote kind=function via=CALLS
+step name=sumPrices kind=function via=CALLS

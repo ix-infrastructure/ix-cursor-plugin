@@ -1,0 +1,2 @@
+search count=1 candidates=1
+node name=sumPrices kind=function path=src/store.ts lines=18-22 score=0.5
