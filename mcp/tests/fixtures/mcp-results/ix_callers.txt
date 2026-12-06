@@ -1,0 +1,3 @@
+callers target=applyTax shown=2 total=2 resolved=2
+ref name=quote kind=function path=src/checkout.ts lines=11-13 site=src/checkout.ts:12 snippet="return applyTax(sumPrices(items));"
+ref name=checkout kind=function path=src/checkout.ts lines=3-5 site=src/checkout.ts:4 snippet="return applyTax(store.total());"

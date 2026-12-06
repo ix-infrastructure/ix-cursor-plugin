@@ -1,0 +1,5 @@
+overview target=Store kind=class file=src/store.ts
+contains method=2
+item name=add kind=method
+item name=total kind=method
+note text="No system map. Run ix_map to see hierarchy."

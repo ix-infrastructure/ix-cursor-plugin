@@ -1,0 +1,6 @@
+depends target=sumPrices kind=function target_id=092a0d95 semantics=downstream_dependents nodes=4 depth=2 depth_limited=true
+diagnostic code=depth_limited message="Stopped descending at depth 2; there may be more below. Raise --depth to look further."
+dep name=quote kind=function id=5312f247 parent=092a0d95 rel=called_by path=src/checkout.ts
+dep name=main kind=function id=54800a9f parent=5312f247 rel=called_by path=src/main.ts
+dep name=total kind=method id=a3f61063 parent=092a0d95 rel=called_by path=src/store.ts
+dep name=checkout kind=function id=e74c8161 parent=a3f61063 rel=called_by path=src/checkout.ts

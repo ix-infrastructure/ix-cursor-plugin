@@ -1,0 +1,4 @@
+text shown=3 scanned=3
+match path=src/checkout.ts line=4 snippet="return applyTax(store.total());"
+match path=src/checkout.ts line=7 snippet="export function applyTax(amount: number): number {"
+match path=src/checkout.ts line=12 snippet="return applyTax(sumPrices(items));"

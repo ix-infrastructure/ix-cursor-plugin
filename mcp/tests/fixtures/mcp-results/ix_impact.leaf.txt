@@ -1,0 +1,6 @@
+impact target=sumPrices kind=function risk=low category=localized summary="Low risk — localized impact with limited propagation."
+behavior text="Limited to immediate callers"
+counts callers=2 callees=1 shown_callers=2 shown_callees=1
+caller name=quote kind=function path=src/checkout.ts lines=11-13
+caller name=total kind=method path=src/store.ts lines=13-15
+callee name=Item kind=interface path=src/store.ts lines=1-4

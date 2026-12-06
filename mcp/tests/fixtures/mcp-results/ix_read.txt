@@ -1,0 +1,5 @@
+file path=src/checkout.ts line_start=7 line_end=9 target=symbol symbol=applyTax kind=function
+content lines=3 numbered=true
+7	export function applyTax(amount: number): number {
+8	  return amount * 1.2;
+9	}

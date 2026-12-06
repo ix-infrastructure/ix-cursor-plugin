@@ -1,0 +1,6 @@
+rank metric=callers kind=function evaluated=5 returned=5
+entity name=sumPrices kind=function score=2
+entity name=applyTax kind=function score=2
+entity name=quote kind=function score=1
+entity name=checkout kind=function score=1
+entity name=main kind=function score=0
